@@ -418,6 +418,7 @@
 
         <div class="result" id="result">
             <div id="dish-output"></div>
+            <div id="rakuten-output"></div>
             <div class="senku-mini" id="miniSenku" style="display:none;"></div>
             
             <button onclick="search()" style="margin-top:30px;background:linear-gradient(to bottom, #7f8c8d, #636e72);width:100%;"><i class="fas fa-redo"></i> 別の案をくれ</button>
@@ -430,6 +431,10 @@
                 <img src="https://hbb.afl.rakuten.co.jp/hsb/4e9240a2.33577567.3d95c766.8a7897b5/?me_id=1&me_adv_id=478973&t=pict" border="0" alt="楽天アフィリエイト" style="max-width:100%;">
             </a>
         </div>
+        <br>
+        <!-- Rakuten Web Service Attribution Snippet FROM HERE -->
+        <a href="https://webservice.rakuten.co.jp/" target="_blank" rel="noopener">Supported by 楽天ウェブサービス</a>
+        <!-- Rakuten Web Service Attribution Snippet TO HERE -->
         <br>
         <a href="https://mofu-mitsu.github.io/" class="back-top"><i class="fas fa-home"></i> TOPへ戻る</a>
     </footer>
@@ -619,6 +624,46 @@
         currentIngredients = raw.split(/\s+/).map(normalize);
         updateTags();
         showRandomDish();
+        showRakutenRecipes();
+    }
+
+
+    // 楽天レシピAPI連携（手作りレシピの下に併用表示。0件・失敗時は枠を消す）
+    const RAKUTEN_RECIPE_API = 'https://oyatsu-matching.vercel.app/api/rakuten/recipe';
+    const escapeHtml = (str) => String(str ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    async function showRakutenRecipes() {
+        const box = document.getElementById('rakuten-output');
+        if (!box || !currentIngredients.length) return;
+        const requested = currentIngredients.join(',');
+        box.innerHTML = '<p style="text-align:center;color:#888;">楽天レシピの人気ランキングも見てくる……</p>';
+        try {
+            const strict = document.getElementById('strictMatch').checked ? '1' : '0';
+            const q = new URLSearchParams({ ingredients: requested, strict });
+            const res = await fetch(`${RAKUTEN_RECIPE_API}?${q}`);
+            const data = await res.json();
+            if (currentIngredients.join(',') !== requested) return; // 古い結果は捨てる
+            if (!data.recipes || data.recipes.length === 0) {
+                box.innerHTML = '';
+                return;
+            }
+            box.innerHTML = `
+              <div class="dish" style="margin-top:24px;">
+                <div class="name">楽天レシピの人気どころ</div>
+                ${data.recipes.map((r) => `
+                  <div style="display:flex;gap:12px;margin:14px 0;text-align:left;flex-wrap:wrap;">
+                    ${r.imageUrl ? `<img src="${escapeHtml(r.imageUrl)}" alt="" width="100" height="100" loading="lazy" style="object-fit:cover;border-radius:8px;max-width:100%;">` : ''}
+                    <div style="flex:1;min-width:180px;">
+                      <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener" style="font-weight:bold;">${escapeHtml(r.title)}</a>
+                      <div style="color:#666;font-size:14px;">${escapeHtml(r.indication)} / ${escapeHtml(r.cost)} / by ${escapeHtml(r.nickname)}</div>
+                      <div style="font-size:14px;">材料: ${escapeHtml((r.materials || []).join('、'))}</div>
+                    </div>
+                  </div>`).join('')}
+                <p style="color:#888;font-size:13px;">※楽天レシピのカテゴリ別ランキング上位から、入力食材を含むものを表示しています。作り方はリンク先で確認してくれ。</p>
+              </div>`;
+        } catch (e) {
+            box.innerHTML = '';
+        }
     }
 
     function updateTags() {
